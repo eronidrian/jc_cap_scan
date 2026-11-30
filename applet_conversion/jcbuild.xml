@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project basedir="." default="build" name="Template">
+  <!-- Based on Martin Paljak's applets playground -->
+  
+  <!-- ant-javacard task from javacard.pro -->
+  <taskdef name="javacard" classname="pro.javacard.ant.JavaCard" classpath="ext/ant-javacard.jar"/>
+
+  <target name="build" description="Builds the CAP file with SimpleApplet">
+    <javacard jckit="ext/jc305u4_kit">
+      <cap output="Template.cap" sources="src/" aid="73696d706c65" jca="Template.jca" targetsdk="ext/jc222_kit">
+        <applet class="applets.Template" aid="73696d706c656170706c6574"/>
+      </cap>
+    </javacard>
+  </target>
+</project>
