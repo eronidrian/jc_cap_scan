@@ -98,16 +98,26 @@ def call(debug: bool = False, auth: list[str] | None = None) -> str:
     """
     command_apdu = "12340000"
     if auth is None:
-        call_response_lines = subprocess.run(["java", "-jar", GP_PATH, "--apdu",
-                                              "00A404000C73696D706C656170706C657400", "--apdu", command_apdu,
-                                              "-d"],
-                                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=TIMEOUT)
+        try:
+            call_response_lines = subprocess.run(["java", "-jar", GP_PATH, "--apdu",
+                                                  "00A404000C73696D706C656170706C657400", "--apdu", command_apdu,
+                                                  "-d"],
+                                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=TIMEOUT)
+        except subprocess.TimeoutExpired:
+            call_response_lines = None
     else:
-        call_response_lines = subprocess.run(["java", "-jar", GP_PATH, "--apdu",
-                                              "00A404000C73696D706C656170706C657400", "--apdu", command_apdu,
-                                              "-d"] + auth,
-                                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=TIMEOUT)
-    call_response_lines = call_response_lines.stdout.decode("utf-8").splitlines()
+        try:
+            call_response_lines = subprocess.run(["java", "-jar", GP_PATH, "--apdu",
+                                                  "00A404000C73696D706C656170706C657400", "--apdu", command_apdu,
+                                                  "-d"] + auth,
+                                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=TIMEOUT)
+        except subprocess.TimeoutExpired:
+            call_response_lines = None
+
+    if call_response_lines is not None:
+        call_response_lines = call_response_lines.stdout.decode("utf-8").splitlines()
+    else:
+        return "SCARD_E_NOT_TRANSACTED"
 
     if debug:
         for i in range(len(call_response_lines)):

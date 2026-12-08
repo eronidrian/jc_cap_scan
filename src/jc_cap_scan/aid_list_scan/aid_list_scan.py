@@ -2,6 +2,7 @@ import argparse
 import csv
 import os
 
+from cap_parser.header_component import HeaderComponent
 from jc_cap_scan.config.config import Config
 from jc_cap_scan.trs_analysis.trs_extractor import extract_times_from_trs_file
 from jc_cap_scan.utils.cap_file_utils import is_installation_successful, uninstall
@@ -87,7 +88,7 @@ def aid_list_scan(results_file: str, traces_directory: str, traces_for_one_cap: 
                 uninstall(cap_name, auth)
 
                 trs_file_name = f"{aid_name_map[aid].replace(".", "_")}_{major}_{minor}.trs"
-                capture_install_trace(cap_name, traces_for_one_cap, os.path.join(traces_directory, trs_file_name), config.capture, auth)
+                capture_install_trace(cap_name, traces_for_one_cap, os.path.join(traces_directory, trs_file_name), config.capture, HeaderComponent.magic.hex, auth)
                 times = extract_times_from_trs_file(os.path.join(traces_directory, trs_file_name), config.extraction)
 
                 print(f"AID: {aid}\n"

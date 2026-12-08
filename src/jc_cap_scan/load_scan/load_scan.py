@@ -4,6 +4,7 @@ import os.path
 import shutil
 from typing import Literal
 
+from cap_parser.header_component import HeaderComponent
 from jc_cap_scan.config.config import Config
 from jc_cap_scan.trs_analysis.trs_diff import get_diff
 from jc_cap_scan.trs_analysis.trs_window_resample import window_resample
@@ -63,7 +64,7 @@ def load_scan(results_file: str, traces_directory: str, changed_byte_value: int,
     :return:
     """
     print("Capturing base trace...")
-    capture_install_trace(os.path.join("templates", "good_package.cap"), 1, os.path.join(traces_directory, "base_install.trs"), config.capture, auth)
+    capture_install_trace(os.path.join("templates", "good_package.cap"), 1, os.path.join(traces_directory, "base_install.trs"), config.capture, HeaderComponent.magic.hex, auth)
     window_resample(WINDOW, None, False, 1, os.path.join(traces_directory, f"base_install.trs"),
                     os.path.join(traces_directory, "base_install_resampled.trs"))
 
@@ -90,7 +91,7 @@ def load_scan(results_file: str, traces_directory: str, changed_byte_value: int,
 
             success, result = capture_install_trace(cap_name, 1,
                                                     os.path.join(traces_directory, f"{component}_{byte_number}.trs"),
-                                                    config.capture, auth)
+                                                    config.capture, HeaderComponent.magic.hex, auth)
 
             print("Resampling...")
             window_resample(WINDOW, None, False, 1, os.path.join(traces_directory, f"{component}_{byte_number}.trs"),
@@ -98,8 +99,7 @@ def load_scan(results_file: str, traces_directory: str, changed_byte_value: int,
             print("Getting diff..")
             first_diff = get_diff(os.path.join(traces_directory, "base_install_resampled.trs"),
                                   os.path.join(traces_directory, f"{component}_{byte_number}_resampled.trs"),
-                                  diff_threshold, alignment_threshold,
-                                  diff_algorithm, False, ignore_first_n, config.extraction)
+                                  diff_threshold, False, ignore_first_n, config.extraction)
 
             print(f"Component: {component}\n"
                   f"Byte number: {byte_number}\n"

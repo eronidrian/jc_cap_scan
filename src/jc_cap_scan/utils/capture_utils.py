@@ -1,4 +1,5 @@
 # partially provided by Milan Šorf
+import subprocess
 import threading
 import time
 import os
@@ -7,13 +8,11 @@ from ctypes import c_int16
 
 import numpy as np
 from picosdk.ps4000 import ps4000 as ps
-from picosdk.functions import adc2mV, assert_pico_ok, mV2adcpl1000
+from picosdk.functions import adc2mV, assert_pico_ok
 from trsfile import trs_open, Trace, SampleCoding, Header
-import smartleia
 
 from jc_cap_scan.config.config import CaptureConfig
-from jc_cap_scan.utils.cap_file_utils import install, uninstall, call, reset_fault_counter, is_installation_successful
-
+from jc_cap_scan.utils.cap_file_utils import install, uninstall, call, reset_fault_counter, GP_PATH
 
 # Manually define the constants if not available in the ps4000 module
 PS4000_RISING = 2
@@ -21,6 +20,7 @@ PS4000_MAX_VALUE = ctypes.c_int32(32_764)
 PS4000_MAX_SAMPLES_PER_S = 80_000_000
 
 VALID_CAP_FILE_PATH = "templates/good_package.cap"
+
 
 def get_actual_sample_interval(target_sample_interval: float) -> float:
     """
@@ -30,6 +30,7 @@ def get_actual_sample_interval(target_sample_interval: float) -> float:
     """
     timebase = ns_to_timebase(target_sample_interval)
     return timebase_to_ns(timebase)
+
 
 def channel_range_to_str(channel_range: int) -> str | ValueError:
     """
@@ -56,6 +57,7 @@ def channel_range_to_str(channel_range: int) -> str | ValueError:
         raise ValueError(f"Channel range {channel_range} is not supported by Piscoscope")
     return range_str
 
+
 def timebase_to_ns(timebase: int) -> float | ValueError:
     """
     Convert Picoscope's internal timebase representation to actual sample interval in ns
@@ -63,9 +65,9 @@ def timebase_to_ns(timebase: int) -> float | ValueError:
     :return: Actual sample interval in ns, ValueError if the timebase is out of range
     """
     if 0 <= timebase <= 2:
-        return 2 ** timebase / PS4000_MAX_SAMPLES_PER_S * 10**9
-    if 3 <= timebase <= 2**30 - 1:
-        return (timebase - 1) / (PS4000_MAX_SAMPLES_PER_S - 60_000_000) * 10**9
+        return 2 ** timebase / PS4000_MAX_SAMPLES_PER_S * 10 ** 9
+    if 3 <= timebase <= 2 ** 30 - 1:
+        return (timebase - 1) / (PS4000_MAX_SAMPLES_PER_S - 60_000_000) * 10 ** 9
     raise ValueError(f"Invalid timebase {timebase}")
 
 
@@ -82,7 +84,7 @@ def ns_to_timebase(ns: float) -> int | ValueError:
         return 1
     if 37.5 <= ns < 75:
         return 2
-    if 75 <= ns <= 54 * 10**9:
+    if 75 <= ns <= 54 * 10 ** 9:
         return round((PS4000_MAX_SAMPLES_PER_S - 60_000_000) * ns / 10 ** 9) + 1
 
     raise ValueError(f"Invalid nanoseconds {ns}")
@@ -104,18 +106,6 @@ def setup_picoscope(capture_config: CaptureConfig) -> tuple[c_int16, dict]:
     chARange = ps.PS4000_RANGE[channel_range_to_str(capture_config.channel_range)]
     status["setChA"] = ps.ps4000SetChannel(chandle, 0, 1, 1, chARange)
     assert_pico_ok(status["setChA"])
-
-    # set channel used for trigger
-    chBRange = ps.PS4000_RANGE[channel_range_to_str(1000)]
-    status["setChB"] = ps.ps4000SetChannel(chandle, 1, 1, 1, chBRange)
-    assert_pico_ok(status["setChB"])
-
-    # set trigger
-    threshold = mV2adcpl1000(500, 1000, PS4000_MAX_VALUE)
-    delay_in_samples = int(capture_config.posttrigger_delay * 1_000_000 / capture_config.sample_interval)
-    status["trigger"] = ps.ps4000SetSimpleTrigger(chandle, 1, 1, threshold, PS4000_RISING, delay_in_samples,
-                                                  capture_config.autotrigger)
-    assert_pico_ok(status["trigger"])
 
     return chandle, status
 
@@ -162,7 +152,8 @@ def capture_trace(chandle, status: dict, trs_writer, capture_done_event, capture
         assert_pico_ok(status["getValues"])
 
         # convert ADC counts data to mV
-        adc2mVChAMax = adc2mV(bufferAMax, ps.PS4000_RANGE[channel_range_to_str(capture_config.channel_range)], PS4000_MAX_VALUE)
+        adc2mVChAMax = adc2mV(bufferAMax, ps.PS4000_RANGE[channel_range_to_str(capture_config.channel_range)],
+                              PS4000_MAX_VALUE)
 
         # save trace data to .trs file
         if trs_writer is not None:
@@ -175,16 +166,17 @@ def capture_trace(chandle, status: dict, trs_writer, capture_done_event, capture
         capture_done_event.set()
 
 
-
-def run_installation_capture(chandle, status: dict, trs_writer, cap_file_name: str, capture_config: CaptureConfig, auth: list[str] | None = None) -> tuple[bool, str]:
+def run_installation_capture(chandle, status: dict, trs_writer, cap_file_name: str, capture_config: CaptureConfig,
+                             trigger_data: str,
+                             auth: list[str] | None = None) -> tuple[bool, str]:
     """
     Capture power trace of CAP file installation
     :param chandle: Piscoscope's handle
     :param status: Dictionary to store the statuses of the commands sent to the oscilloscope, used for debugging
     :param trs_writer: Writer for writing the trace to a TRS file
     :param cap_file_name: Path to the CAP file to install
-    :param number_of_samples: Number of samples to capture
-    :param sample_interval: Interval between two samples, in ns
+    :param capture_config: Configuration for the capture
+    :param trigger_data: Data from the GPPro log on which to trigger the capture
     :param auth: GP authentication, if needed to install CAP files on the card
     :return: Whether the installation was successful or not and the GPPro response to the installation
     """
@@ -193,21 +185,40 @@ def run_installation_capture(chandle, status: dict, trs_writer, cap_file_name: s
     # start capture in a separate thread
     capture_thread = threading.Thread(target=capture_trace,
                                       args=(chandle, status, trs_writer, capture_done_event, capture_config))
-    capture_thread.start()
-
-    # wait a short time to ensure capture has started
-    time.sleep(0.1)
 
     # perform installation (this is what we want to capture)
-    success, result = is_installation_successful(cap_file_name, auth)
+    if auth is None:
+        proc = subprocess.Popen(["java", "-jar", GP_PATH, "--install", cap_file_name, "--debug"],
+                                stdout=subprocess.PIPE,
+                                stderr=subprocess.STDOUT, text=True, bufsize=1, errors="replace")
+    else:
+        proc = subprocess.Popen(["java", "-jar", GP_PATH, "--install", cap_file_name, "--debug"] + auth,
+                                stdout=subprocess.PIPE,
+                                stderr=subprocess.STDOUT, text=True, bufsize=1, errors="replace")
+
+    try:
+        for raw in proc.stdout:
+            line = raw.rstrip("\n")
+            if trigger_data in line:
+                print("Capture triggered")
+                capture_thread.start()
+    finally:
+        success = ["CAP loaded"] in proc.stdout.splitlines()
+        result = str(proc.stdout)
+        proc.stdout.close()
 
     # wait for capture to complete
     capture_done_event.wait()
+    proc.wait()
+
+    if success:
+        uninstall(cap_file_name, auth)
 
     return success, result
 
 
-def run_call_capture(chandle, status: dict, trs_writer, cap_name: str, capture_config: CaptureConfig, auth: list[str] | None):
+def run_call_capture(chandle, status: dict, trs_writer, cap_name: str, capture_config: CaptureConfig,
+                     auth: list[str] | None):
     """
     Capture power trace of CAP file call. The CAP file has to be installed on the card
     :param chandle: Piscoscope's handle
@@ -258,7 +269,8 @@ def setup(capture_config: CaptureConfig):
     return chandle, status, header
 
 
-def capture_call_trace(cap_file_name: str, num_of_traces: int, traces_directory: str, capture_config: CaptureConfig, auth: list[str] | None = None):
+def capture_call_trace(cap_file_name: str, num_of_traces: int, traces_directory: str, capture_config: CaptureConfig,
+                       auth: list[str] | None = None):
     """
     Capture call traces of a CAP file. The CAP file does not have to be installed on the card before calling this function
     :param cap_file_name: Path to the CAP file to install
@@ -284,13 +296,15 @@ def capture_call_trace(cap_file_name: str, num_of_traces: int, traces_directory:
         ps.ps4000CloseUnit(chandle)
 
 
-def capture_install_trace(cap_file_name: str, num_of_traces: int, trs_file_path: str, capture_config: CaptureConfig, auth: list[str] | None = None) -> tuple[bool, str]:
+def capture_install_trace(cap_file_name: str, num_of_traces: int, trs_file_path: str, capture_config: CaptureConfig,
+                          trigger_data: str, auth: list[str] | None = None) -> tuple[bool, str]:
     """
-    Capture install traces of a CAP file
+    Capture install traces of a (part of) CAP file
     :param cap_file_name: Path to the CAP file to install
     :param num_of_traces: Number of traces to capture
-    :param traces_directory: Where to store the captured traces
+    :param trs_file_path: Where to store the captured traces
     :param capture_config: Config to use for the capture
+    :param trigger_data: Data from GPPro log on which to trigger the capture
     :param auth: GP authentication, if needed to install CAP files on the card
     :return:
     """
@@ -301,7 +315,9 @@ def capture_install_trace(cap_file_name: str, num_of_traces: int, trs_file_path:
         with trs_open(trs_file_path, 'w', headers=header) as trs_writer:
             for trace_num in range(num_of_traces):
                 print(f"Trace: {trace_num + 1}/{num_of_traces}")
-                success, result = run_installation_capture(chandle, status, trs_writer, cap_file_name, capture_config, auth)
+                success, result = run_installation_capture(chandle, status, trs_writer, cap_file_name, capture_config,
+                                                           trigger_data, auth)
+                time.sleep(2)
                 if num_of_traces != 1 and trace_num % 10 == 0:
                     print("Resetting fault counter...")
                     reset_fault_counter(auth)

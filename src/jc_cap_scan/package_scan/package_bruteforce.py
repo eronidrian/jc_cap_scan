@@ -2,6 +2,7 @@ import argparse
 import csv
 import os
 
+from cap_parser.header_component import HeaderComponent
 from jc_cap_scan.config.config import CaptureConfig, Config
 from jc_cap_scan.utils.cap_manipulation_utils import generate_cap_for_package_aid
 from jc_cap_scan.utils.capture_utils import capture_install_trace
@@ -30,7 +31,7 @@ def do_dummy_captures(traces_directory: str, num_of_repetitions: int, capture_co
                                                  cap_name)
     for i in range(num_of_repetitions):
         print(f"Dummy capture {i + 1}/{num_of_repetitions}")
-        capture_install_trace(cap_name, 1, os.path.join(traces_directory, trs_file_name), capture_config, auth)
+        capture_install_trace(cap_name, 1, os.path.join(traces_directory, trs_file_name), capture_config, HeaderComponent.magic.hex, auth)
     os.remove(cap_name)
     os.remove(os.path.join(traces_directory, trs_file_name))
 
@@ -75,7 +76,7 @@ def package_bruteforce(results_file: str, traces_directory: str, base_aid: str, 
             print("Capturing traces...")
             capture_install_trace(cap_name, traces_for_one_byte,
                                   os.path.join(traces_directory, trs_file_name),
-                                  config.capture, auth)
+                                  config.capture, HeaderComponent.magic.hex, auth)
             print("Extracting times...")
             times = extract_times_from_trs_file(os.path.join(traces_directory, trs_file_name),
                                                       config.extraction)

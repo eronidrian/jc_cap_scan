@@ -4,7 +4,7 @@ import random
 import os
 from _csv import Writer
 
-
+from cap_parser.header_component import HeaderComponent
 from jc_cap_scan.package_scan.package_bruteforce import do_dummy_captures
 from jc_cap_scan.config.config import Config
 from jc_cap_scan.trs_analysis.trs_extractor import extract_times_from_trs_file
@@ -42,7 +42,7 @@ def test_single_changed_byte(results_writer: Writer, base_aid: bytearray, byte_n
                                  cap_name)
     _, message = capture_install_trace(cap_name, num_of_traces,
                           os.path.join(traces_directory, trs_file_name),
-                          config.capture, auth)
+                          config.capture, HeaderComponent.magic.hex, auth)
     times = extract_times_from_trs_file(
         os.path.join(traces_directory, trs_file_name), config.extraction)
 

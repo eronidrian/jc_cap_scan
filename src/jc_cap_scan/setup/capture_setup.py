@@ -5,18 +5,19 @@ from jc_cap_scan.trs_analysis.trs_visualizer import visualize_trace
 from jc_cap_scan.utils.capture_utils import capture_install_trace, capture_call_trace
 
 
-def capture_sample_install_trace(trace_path: str, cap_file_path: str, estimated_config: CaptureConfig, show: bool, rescale: bool = False, auth: list[str] | None = None):
+def capture_sample_install_trace(trace_path: str, cap_file_path: str, estimated_config: CaptureConfig, trigger_data: str, show: bool, rescale: bool = False, auth: list[str] | None = None):
     """
     Capture single power trace of CAP file installation
     :param trace_path: Path to save the trace to
     :param cap_file_path: Path to CAP file to install
     :param estimated_config: Config to use for the capture
+    :param trigger_data: Data in GPPro log to start the capture on
     :param show: Whether to show the trace
     :param rescale: Whether to rescale the trace for visualisation
     :param auth: GP authentication if needed for CAP file installation
     :return:
     """
-    capture_install_trace(cap_file_path, 1, trace_path, estimated_config, auth)
+    capture_install_trace(cap_file_path, 1, trace_path, estimated_config, trigger_data, auth)
     if show:
         visualize_trace(trace_path, 0, rescale)
 
@@ -53,6 +54,7 @@ def main():
                                       help="Capture configuration file in toml format",
                                       required=True, type=str)
     parser.add_argument("--rescale", help="Rescale trace for visualization", action='store_true', default=False)
+    parser.add_argument("--trigger_data", help="Data in GPPro log to start the capture on", type=str, default="DECAFFED")
     parser.add_argument('--auth',
                         help="Authentication to use for the connection to the card. Enter as arguments to the GPPro, e.g. 'key' '1234567890' ('--' for the first item will be added automatically)",
                         type=str, nargs='+')
@@ -63,7 +65,7 @@ def main():
     if args.auth is not None:
         args.auth[0] = f"--{args.auth[0]}"
     if args.install:
-        capture_sample_install_trace(args.trs_file, args.cap_file, config, args.show, args.rescale, args.auth)
+        capture_sample_install_trace(args.trs_file, args.cap_file, config, args.trigger_data, args.show, args.rescale, args.auth)
     if args.call:
         capture_sample_call_trace(args.trs_file, args.cap_file, config, args.show, args.rescale, args.auth)
 

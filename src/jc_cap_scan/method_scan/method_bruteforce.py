@@ -24,7 +24,7 @@ def is_template_correct(template_location: str, auth: list[str] | None = None) -
         return False
 
     call_response = call(debug=True, auth=auth)
-    if "9000" not in call_response:
+    if "0042" not in call_response:
         print(f"Template {template_location} cannot be called successfully")
         print(f"Response: {call_response}")
         return False
