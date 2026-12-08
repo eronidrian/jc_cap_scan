@@ -22,13 +22,16 @@ PS4000_MAX_SAMPLES_PER_S = 80_000_000
 VALID_CAP_FILE_PATH = "templates/good_package.cap"
 
 
-def get_actual_sample_interval(target_sample_interval: float) -> float:
+def get_actual_sample_interval(target_sample_interval: float) -> float | ValueError:
     """
     Get the actual sample interval that will be used by the oscilloscope based on the target sample interval. The oscilloscope only supports certain sample intervals, so the actual sample interval may be different from the target one
     :param target_sample_interval: Requested sample interval
     :return: Actual sample interval
     """
-    timebase = ns_to_timebase(target_sample_interval)
+    try:
+        timebase = ns_to_timebase(target_sample_interval)
+    except ValueError:
+        raise ValueError(f"Sample interval {target_sample_interval} is not supported")
     return timebase_to_ns(timebase)
 
 
